@@ -7,9 +7,9 @@
 
 ### Current State
 > Replay analyzer can take in a hard coded replay and output players and teams to the terminal
+> It can also output the KOs and faints of each pokemon, including or not including self-KO and
+> passive KO credits. 
 
 
 ### Next Development Steps
-> Replay analyzer will analyze knock outs and add them to its output
-
-> This knock out analysis will require knowledge of nicknames. 
+> Replay analyzer will output a replay's stats to a google sheets file in a specified cell
