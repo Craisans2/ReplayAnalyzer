@@ -1,4 +1,4 @@
-# Pokemon Showdown Replay analyzer
+# Pokemon Showdown Replay Analyzer
 
 ### Final Plan
 > In its final form this application will take in a pokemonshowdown replay and a google sheet link with open access,
