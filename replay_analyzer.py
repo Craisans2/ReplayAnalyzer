@@ -2,7 +2,11 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-REPLAY_URL = "https://replay.pokemonshowdown.com/gen9championsnationaldex-2723602002"
+REPLAY_URL = "https://replay.pokemonshowdown.com/gen9natdexdraft-2573073789-gs7a4kokx17ol08enjybtsbh9cw7o9hpw.log"
+
+# Set either option to True to suppress that type of KO credit.
+credit_self_kos_to_no_one = False
+credit_passive_kos_to_no_one = False
 
 SELF_KO_MOVES = {
     "Explosion", "Final Gambit", "Healing Wish", "Lunar Dance", "Memento",
@@ -106,11 +110,18 @@ def effect_name(effect: str) -> str:
     return effect.removeprefix("move: ").removeprefix("ability: ")
 
 
-def parse_battle_stats(log: str, teams: dict[str, Team]) -> None:
+def parse_battle_stats(
+    log: str,
+    teams: dict[str, Team],
+    *,
+    credit_self_kos_to_no_one: bool = False,
+    credit_passive_kos_to_no_one: bool = False,
+) -> None:
     """Recalculate KO and faint totals from the replay and store them on each team.
 
     Track battle slots and nicknames to identify roster members, and remember
     lasting effect sources so they can receive credit after leaving the field.
+    The credit options suppress KO awards while preserving faint totals.
     """
     for team in teams.values():
         team.pokemon_stats = [PokemonStats() for _ in team.pokemon]
@@ -141,11 +152,18 @@ def parse_battle_stats(log: str, teams: dict[str, Team]) -> None:
 
     def finish_move() -> None:
         """Award self-KO credit once the move's hit events have been read."""
+        if credit_self_kos_to_no_one:
+            return
         if move and move.self_fainted and move.attacker is not None:
             credit_ko(move.attacker, move.first_hit or move.target)
 
-    def record_faint(victim: PokemonRef, source: PokemonRef | None,
-                     self_ko: bool = False) -> None:
+    def record_faint(
+        victim: PokemonRef,
+        source: PokemonRef | None,
+        *,
+        self_ko: bool = False,
+        passive: bool = False,
+    ) -> None:
         """Count a faint once and award or defer its associated KO credit."""
         if victim in fainted:
             return
@@ -153,7 +171,7 @@ def parse_battle_stats(log: str, teams: dict[str, Team]) -> None:
         teams[victim[0]].pokemon_stats[victim[1]].faints += 1
         if self_ko and move and move.attacker == victim:
             move.self_fainted = True
-        else:
+        elif not (passive and credit_passive_kos_to_no_one):
             credit_ko(victim, source)
 
     for line in log.splitlines():
@@ -261,7 +279,7 @@ def parse_battle_stats(log: str, teams: dict[str, Team]) -> None:
         elif event in {"-start", "-end"} and len(args) >= 2:
             effect = effect_name(args[1])
             if effect == "perish0":
-                record_faint(target, volatile_sources.get((target, "perish3")))
+                record_faint(target, volatile_sources.get((target, "perish3")), passive=True)
             elif effect in DELAYED_MOVES:
                 if event == "-start" and move and move.target is not None:
                     target_slot = next(
@@ -282,7 +300,12 @@ def parse_battle_stats(log: str, teams: dict[str, Team]) -> None:
             if (not cause and move and attacker and target[0] != attacker[0]
                     and move.first_hit is None):
                 move.first_hit = target
-            if delayed_hit and delayed_hit[0] == target and cause in DELAYED_MOVES | {""}:
+            is_delayed_hit = (
+                delayed_hit is not None
+                and delayed_hit[0] == target
+                and cause in DELAYED_MOVES | {""}
+            )
+            if delayed_hit is not None and is_delayed_hit:
                 source = delayed_hit[1]
                 delayed_hit = None
             elif cause in {"brn", "psn", "tox"}:
@@ -298,9 +321,14 @@ def parse_battle_stats(log: str, teams: dict[str, Team]) -> None:
             hp, _, _ = args[1].partition(" ")
             if hp.split("/", 1)[0] != "0":
                 continue
-            record_faint(target, source, self_ko=cause == "Recoil" or (
-                not cause and move is not None and move.name in SELF_KO_MOVES
-            ))
+            record_faint(
+                target,
+                source,
+                self_ko=cause == "Recoil" or (
+                    not cause and move is not None and move.name in SELF_KO_MOVES
+                ),
+                passive=bool(cause) and not is_delayed_hit,
+            )
         elif event == "-activate" and len(args) >= 2 and effect_name(args[1]) == "Destiny Bond":
             if attacker is not None:
                 record_faint(attacker, target)
@@ -323,7 +351,12 @@ def main() -> None:
         player_id: Team(player_names.get(player_id, player_id), pokemon)
         for player_id, pokemon in sorted(rosters.items())
     }
-    parse_battle_stats(log, teams)
+    parse_battle_stats(
+        log,
+        teams,
+        credit_self_kos_to_no_one=credit_self_kos_to_no_one,
+        credit_passive_kos_to_no_one=credit_passive_kos_to_no_one,
+    )
 
     for player_id, team in teams.items():
         print(f"{team.player_name} ({player_id}): {', '.join(team.pokemon)}")
