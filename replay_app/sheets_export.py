@@ -1,7 +1,6 @@
 """Export two replay teams to a Google Sheets tab."""
 
 import os
-from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
@@ -10,7 +9,8 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-from models import Team
+from .analysis.models import Team
+from .local_paths import PROJECT_ROOT
 
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 ROSTER_ROWS = 6
@@ -20,8 +20,8 @@ BLOCK_COLUMNS = 3
 
 def sheets_client():
     """Reuse a local OAuth token or open the browser for desktop consent."""
-    token_path = Path(__file__).with_name("token.json")
-    credentials_path = Path(__file__).with_name("credentials.json")
+    token_path = PROJECT_ROOT / "token.json"
+    credentials_path = PROJECT_ROOT / "credentials.json"
     credentials = None
     if token_path.is_file():
         credentials = Credentials.from_authorized_user_file(str(token_path), SCOPES)
@@ -30,7 +30,9 @@ def sheets_client():
 
     if not credentials or not credentials.valid:
         if not credentials_path.is_file():
-            raise ValueError("Place your Google OAuth desktop client credentials in credentials.json beside replay_analyzer.py.")
+            raise ValueError(
+                "Place your Google OAuth desktop client credentials in credentials.json at the repository root."
+            )
         flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), SCOPES)
         credentials = flow.run_local_server(port=0)
 

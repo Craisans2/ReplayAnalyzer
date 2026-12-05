@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from models import PokemonStats, Team
+from .models import PokemonStats, Team
 
 SELF_KO_MOVES = {
     "Explosion", "Final Gambit", "Healing Wish", "Lunar Dance", "Memento",
