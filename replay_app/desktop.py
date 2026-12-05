@@ -22,6 +22,13 @@ class Attempt:
     suppress_passive_kos: bool = False
 
 
+@dataclass(frozen=True)
+class ReplayResult:
+    replay: str
+    destination: str = ""
+    error: str = ""
+
+
 def load_attempt(path: Path) -> Attempt:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -50,32 +57,43 @@ def save_attempt(path: Path, attempt: Attempt) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def analyze_and_export(attempt: Attempt) -> str:
+def analyze_and_export(attempt: Attempt) -> list[ReplayResult]:
     from .sheets_export import export_replay, parse_starting_cell, spreadsheet_id_from_input
 
-    replay = attempt.replay.strip()
+    replays = attempt.replay.split()
     spreadsheet = attempt.spreadsheet.strip()
     tab = attempt.tab.strip()
     cell = attempt.cell.strip() or "A1"
-    if not replay:
-        raise ValueError("Enter a replay link.")
+    if not replays:
+        raise ValueError("Enter at least one replay link.")
     spreadsheet_id_from_input(spreadsheet)
     if not tab:
         raise ValueError("Enter the name of the destination tab.")
-    parse_starting_cell(cell)
+    column, _ = parse_starting_cell(cell)
 
-    teams = analyze_replay(
-        replay,
-        credit_self_kos_to_no_one=attempt.suppress_self_kos,
-        credit_passive_kos_to_no_one=attempt.suppress_passive_kos,
-    )
-    return export_replay(teams, spreadsheet, tab, cell)
+    results = []
+    for replay in replays:
+        try:
+            teams = analyze_replay(
+                replay,
+                credit_self_kos_to_no_one=attempt.suppress_self_kos,
+                credit_passive_kos_to_no_one=attempt.suppress_passive_kos,
+            )
+            destination = export_replay(teams, spreadsheet, tab, cell)
+        except Exception as error:
+            results.append(ReplayResult(replay, error=str(error) or type(error).__name__))
+        else:
+            results.append(ReplayResult(replay, destination=destination))
+            _, last_row = parse_starting_cell(destination.rsplit(":", 1)[1])
+            cell = f"{column}{last_row + 1}"
+    return results
 
 
 def main() -> None:
     try:
         import tkinter as tk
         from tkinter import ttk
+        from tkinter.scrolledtext import ScrolledText
     except ImportError as error:
         raise SystemExit(
             "Tkinter is required. For Homebrew Python 3.14, install it with "
@@ -96,7 +114,12 @@ def main() -> None:
         saved = Attempt()
         status.set(f"Could not restore the last attempt. {error}")
 
-    replay = tk.StringVar(value=saved.replay)
+    ttk.Label(form, text="Replay links (spaces or new lines)").grid(
+        row=0, column=0, sticky="nw", padx=(0, 12), pady=5,
+    )
+    replay = ScrolledText(form, width=48, height=4, wrap="char")
+    replay.grid(row=0, column=1, sticky="ew", pady=5)
+    replay.insert("1.0", saved.replay)
     spreadsheet = tk.StringVar(value=saved.spreadsheet)
     tab = tk.StringVar(value=saved.tab)
     cell = tk.StringVar(value=saved.cell)
@@ -104,11 +127,10 @@ def main() -> None:
     suppress_passive_kos = tk.BooleanVar(value=saved.suppress_passive_kos)
 
     for row, (label, variable) in enumerate((
-        ("Replay link", replay),
         ("Google Sheets link", spreadsheet),
         ("Google Sheets tab", tab),
         ("Starting cell (blank uses A1)", cell),
-    )):
+    ), start=1):
         ttk.Label(form, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12))
         ttk.Entry(form, textvariable=variable, width=48).grid(
             row=row, column=1, sticky="ew", pady=5,
@@ -122,7 +144,7 @@ def main() -> None:
     )
 
     executor = ThreadPoolExecutor(max_workers=1)
-    pending: Future[str] | None = None
+    pending: Future[list[ReplayResult]] | None = None
 
     def update_buttons(*_args: str) -> None:
         run_button.state(["!disabled"] if pending is None and spreadsheet.get().strip()
@@ -135,7 +157,8 @@ def main() -> None:
         except OSError as error:
             status.set(f"Could not clear the saved attempt. {error}")
             return
-        for field in (replay, spreadsheet, tab, cell):
+        replay.delete("1.0", "end")
+        for field in (spreadsheet, tab, cell):
             field.set("")
         suppress_self_kos.set(False)
         suppress_passive_kos.set(False)
@@ -147,7 +170,25 @@ def main() -> None:
             root.after(100, finish_attempt)
             return
         try:
-            status.set(f"Exported replay to {pending.result()}.")
+            results = pending.result()
+            if len(results) == 1 and results[0].destination:
+                status.set(f"Exported replay to {results[0].destination}.")
+            else:
+                failed = sum(bool(result.error) for result in results)
+                summary = f"Exported {len(results) - failed} of {len(results)} replays. {failed} failed."
+                status.set(summary)
+                report = tk.Toplevel(root)
+                report.title("Replay export results")
+                ttk.Label(report, text=summary, padding=10).pack(anchor="w")
+                details = ScrolledText(report, width=75, height=16, wrap="char")
+                details.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+                for result in results:
+                    outcome = (
+                        f"Failed. {result.error}" if result.error
+                        else f"Exported to {result.destination}"
+                    )
+                    details.insert("end", f"{result.replay}\n{outcome}\n\n")
+                details.configure(state="disabled")
         except Exception as error:
             status.set(f"Could not analyze and export. {error}")
         finally:
@@ -157,7 +198,8 @@ def main() -> None:
     def start_attempt() -> None:
         nonlocal pending
         attempt = Attempt(
-            replay=replay.get(), spreadsheet=spreadsheet.get(), tab=tab.get(), cell=cell.get(),
+            replay=replay.get("1.0", "end-1c"),
+            spreadsheet=spreadsheet.get(), tab=tab.get(), cell=cell.get(),
             suppress_self_kos=suppress_self_kos.get(),
             suppress_passive_kos=suppress_passive_kos.get(),
         )

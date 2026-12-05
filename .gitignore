@@ -4,3 +4,4 @@ __pycache__/
 /token.json
 /last_attempt.json
 /.last_attempt-*.json
+.DS_Store
