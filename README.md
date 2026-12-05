@@ -11,7 +11,7 @@
 > passive KO credits.
 > Replay analyzer can output a replay's stats to a google sheets file in a specified cell. It
 > will find the next open cell if it is directed to a full cell.
-> Create a UI to enter the google sheets link, replay link, google sheets tab, and to toggle options
+> The application uses a UI to enter the google sheets link, replay link, google sheets tab, and to toggle options
 
 
 ### Next Development Steps
