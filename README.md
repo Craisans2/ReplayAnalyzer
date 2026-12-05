@@ -21,3 +21,6 @@ To export, place a Google OAuth desktop client file named `credentials.json` in 
 | `replay_app/desktop.py` | Tkinter form and saved form values |
 | `replay_app/sheets_export.py` | Google OAuth, spreadsheet validation, and writing results |
 | `replay_app/local_paths.py` | Repository path used for local credentials and saved form values |
+
+## Future improvements
+> Multiple replays analyzed at once
