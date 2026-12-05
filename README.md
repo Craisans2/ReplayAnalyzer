@@ -1,23 +1,18 @@
-# Replay Analyzer
+# Pokemon Showdown Replay Analyzer
 
-Replay Analyzer reads Pokémon Showdown replay logs, counts KOs and faints, and can write the results to Google Sheets.
+### Final Plan
+> In its final form this application will take in a pokemonshowdown replay and a google sheet link with open access,
+> and will output full pokemon teams and statistics into the google sheet
 
-## Run locally
 
-From the repository root, install the Sheets dependencies with `python3 -m pip install -r requirements.txt`.
+### Current State
+> Replay analyzer can take in a hard coded replay and output players and teams to the terminal
+> It can also output the KOs and faints of each pokemon, including or not including self-KO and
+> passive KO credits.
+> Replay analyzer can output a replay's stats to a google sheets file in a specified cell. It
+> will find the next open cell if it is directed to a full cell.
+> The application uses a UI to enter the google sheets link, replay link, google sheets tab, and to toggle options
 
-Run `python3 replay_analyzer_ui.py` to open the desktop window. Enter a replay link and a Google Sheets destination to analyze and export the replay.
 
-To export, place a Google OAuth desktop client file named `credentials.json` in the repository root. The app saves its OAuth token as `token.json` and the desktop form saves its last attempt as `last_attempt.json` in the same directory. Git ignores all three files.
-
-## Where to find the code
-
-| Path | Responsibility |
-| --- | --- |
-| `replay_app/analysis/analyzer.py` | Replay analysis used by the desktop window |
-| `replay_app/analysis/replay_log.py` | Replay download and parsing of player names and team rosters |
-| `replay_app/analysis/battle.py` | Battle event tracking and KO and faint attribution |
-| `replay_app/analysis/models.py` | Team and Pokémon statistics data classes |
-| `replay_app/desktop.py` | Tkinter form and saved form values |
-| `replay_app/sheets_export.py` | Google OAuth, spreadsheet validation, and writing results |
-| `replay_app/local_paths.py` | Repository path used for local credentials and saved form values |
+### Next Development Steps
+> Create a release that is usable by other users. Update google app to make that possible. 
