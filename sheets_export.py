@@ -63,6 +63,15 @@ def column_name(column: int) -> str:
     return name
 
 
+def parse_starting_cell(cell: str) -> tuple[str, int]:
+    """Return the column name and one-based row of a single A1 cell."""
+    match = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]*)", cell.upper())
+    if not match:
+        raise ValueError("Enter a starting cell such as A1 or D10.")
+    column, row = match.groups()
+    return column, int(row)
+
+
 def export_replay(
     teams: dict[str, Team], spreadsheet: str, tab: str, cell: str
 ) -> str:
@@ -70,11 +79,7 @@ def export_replay(
     spreadsheet_id = spreadsheet_id_from_input(spreadsheet)
     if not tab:
         raise ValueError("Enter the name of the destination tab.")
-    match = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]*)", cell.upper())
-    if not match:
-        raise ValueError("Enter a starting cell such as A1 or D10.")
-    first_column_name, row = match.groups()
-    first_row = int(row)
+    first_column_name, first_row = parse_starting_cell(cell)
     first_column = 0
     for letter in first_column_name:
         first_column = first_column * 26 + ord(letter) - ord("A") + 1
